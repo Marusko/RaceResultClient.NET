@@ -4,6 +4,16 @@
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+
+    <Version>1.0.0</Version>
+    <Authors>Matúš Suský</Authors>
+    <Product>RaceResultClient.NET</Product>
+    <Description>Unofficial .NET port of RACE RESULT's go-webapi and go-model; not made or supported by race result AG.</Description>
+    <Copyright>Copyright (c) 2026 Matúš Suský</Copyright>
+    <RepositoryUrl>https://github.com/Marusko/RaceResultClient.NET</RepositoryUrl>
+    <!-- IntelliSense for a caller that references the dll: RaceResultClient.xml beside it -->
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>

@@ -1,6 +1,12 @@
 # RaceResultClient.NET
 
-A strongly-typed, async .NET client library for the [RaceResult](https://www.raceresult.com/) Web API. It wraps the entire HTTP surface — authentication, event management, participants, timing, results, and more — behind a clean, fluent C# API.
+> [!IMPORTANT]
+> **This is not an official RACE RESULT library.** It is an independent, community-made port of
+> RACE RESULT's Go libraries, not made, endorsed or supported by race result AG. For the official
+> clients see [go-webapi](https://github.com/raceresult/go-webapi) and
+> [go-model](https://github.com/raceresult/go-model).
+
+A strongly-typed, async .NET client library for the [RaceResult](https://www.raceresult.com/) Web API. It wraps the event server's API — authentication, event management, participants, timing, results, and more — behind a clean, fluent C# API. RaceResult's separate cloud services (my.raceresult.com accounts, payments, devices) are not covered.
 
 ---
 
@@ -8,6 +14,48 @@ A strongly-typed, async .NET client library for the [RaceResult](https://www.rac
 
 - .NET 10.0 or later
 - A running RaceResult Web server (on-premise or cloud)
+
+---
+
+## Using a release
+
+The library is not on NuGet. Each [GitHub release](https://github.com/Marusko/RaceResultClient.NET/releases)
+carries the built assembly and what is needed to check it:
+
+| File | What it is |
+|---|---|
+| `RaceResultClient.dll` | The library, Release build for net10.0 |
+| `RaceResultClient.xml` | Its doc comments, for IntelliSense (keep it beside the dll) |
+| `RaceResultClient.pdb` | Debug symbols (optional) |
+| `RaceResultClient.dll.sha256` | The dll's SHA-256, lowercase hex, nothing else |
+| `RaceResultClient.md` | Where the dll comes from: tag, commit, SDK, hash |
+| `SHA256SUMS` | SHA-256 of every file above (`sha256sum -c SHA256SUMS`) |
+
+Put the dll, the xml and the `.sha256` in a folder of your repository (say `libs/`), reference the dll,
+and let the build refuse any other dll than the recorded one:
+
+```xml
+<ItemGroup>
+  <Reference Include="RaceResultClient">
+    <HintPath>$(MSBuildThisFileDirectory)libs/RaceResultClient.dll</HintPath>
+  </Reference>
+</ItemGroup>
+<Target Name="CheckRaceResultClient" BeforeTargets="ResolveAssemblyReferences">
+  <GetFileHash Files="$(MSBuildThisFileDirectory)libs/RaceResultClient.dll" Algorithm="SHA256" HashEncoding="hex">
+    <Output TaskParameter="Hash" PropertyName="RaceResultClientHash" />
+  </GetFileHash>
+  <ReadLinesFromFile File="$(MSBuildThisFileDirectory)libs/RaceResultClient.dll.sha256">
+    <Output TaskParameter="Lines" PropertyName="RaceResultClientRecorded" />
+  </ReadLinesFromFile>
+  <Error Condition="'$(RaceResultClientHash.ToLowerInvariant())' != '$(RaceResultClientRecorded.Trim().ToLowerInvariant())'"
+         Text="libs/RaceResultClient.dll is not the one recorded in libs/RaceResultClient.dll.sha256." />
+</Target>
+```
+
+To check a download by hand (PowerShell): `(Get-FileHash RaceResultClient.dll -Algorithm SHA256).Hash.ToLower()`
+must equal the content of `RaceResultClient.dll.sha256`. The release is built from the tagged commit
+with `dotnet build -c Release -p:ContinuousIntegrationBuild=true`; building that commit yourself gives
+the same code, though a different SDK may write different bytes.
 
 ---
 
@@ -69,7 +117,9 @@ var checkedClient = new ApiClient("my-raceresult-server.com", true, "webapi/1.0"
 
 ### 2. Authenticate
 
-Three authentication methods are supported:
+Logging in gets an OAuth2 token from `token/get`, RaceResult's authentication for external solutions
+since November 2026 (go-webapi's "new authentication"; the older `public/login` session stops working
+online at the end of 2026). Three ways to log in are supported:
 
 ```csharp
 // Username + password (optionally with a TOTP code, or signing in as another user)
@@ -83,14 +133,23 @@ await client.Public.LoginAsync(new LoginOptions { ApiKey = "your-api-key" });
 await client.Public.LoginAsync(new LoginOptions { RrUserToken = "token" });
 ```
 
-After login, the session token is stored internally and sent with every subsequent request as a `Bearer` token.
-A session obtained elsewhere can be used instead of logging in, and the request timeout — 30 seconds,
-as in go-webapi — can be changed before the first request:
+`LoginAsync` returns the token and keeps it in `client.Token`; every following request is authorized
+with it, and once it has expired (10 seconds early, against clock differences) it is renewed with
+`token/refresh` before the request goes out. A token kept from an earlier login can be used instead of
+logging in again. Without a token, the request carries `client.SessionId` as a `Bearer` token — `"0"`
+by default, which is all a RACE RESULT server at the venue needs. The request timeout — 30 seconds, as
+in go-webapi — can be changed before the first request:
 
 ```csharp
-client.SessionId = sessionIdFromElsewhere;   // go-webapi's SetSessionID
-client.Timeout = TimeSpan.FromMinutes(2);    // go-webapi's SetTimeout
+OAuthToken token = await client.Public.LoginAsync(new LoginOptions { ApiKey = "your-api-key" });
+client.Token = tokenFromEarlierLogin;           // resume without logging in
+OAuthToken current = await client.Public.GetTokenAsync();   // refreshed first if expired
+client.Timeout = TimeSpan.FromMinutes(2);       // go-webapi's SetTimeout
 ```
+
+`LogoutAsync` forgets the token: a token has no session on the server to end (go-webapi dropped its
+`Logout`). Only a session of the older `public/login` set in `client.SessionId` is ended with
+`public/logout`.
 
 ### 3. Get an event client
 
@@ -153,15 +212,16 @@ using var client = new ApiClient("my-server.com");
 
 | Endpoint | Description |
 |---|---|
-| `Public.LoginAsync` | Authenticate and store session |
-| `Public.LogoutAsync` | Terminate the current session |
+| `Public.LoginAsync` | Log in (`token/get`); the token is kept and refreshed (`token/refresh`) when it expires |
+| `Public.GetTokenAsync` / `Public.HasToken` | The current token, refreshed first if expired; whether one is held |
+| `Public.LogoutAsync` | Forget the token; end an older `public/login` session if one is set |
 | `Public.GetEventListAsync` | List events for a given year |
 | `Public.GetNextEventListAsync` / `Public.GetPastEventListAsync` | List events from today on / up to today |
 | `Public.CreateEventAsync` | Create a new event (online server only), optionally as a copy (`copyOf`, `copyMode`) |
 | `Public.DeleteEventAsync` | Permanently delete an event |
 | `Public.GetUserInfoAsync` | Get info about the authenticated user |
 | `Public.GetUserIdAsync` / `Public.GetEventListYearsAsync` | The user's id; the years they have events in |
-| `Public.TokenFromSessionAsync` | Exchange the session for an OAuth2 token |
+| `Public.TokenFromSessionAsync` | Exchange an older `public/login` session for a token |
 | `Public.GetUserRightsAsync` | List user access rights for an event |
 | `Public.SaveUserRightsAsync` | Grant/update user rights |
 | `Public.DeleteUserRightsAsync` | Revoke user rights |
@@ -242,7 +302,7 @@ Many endpoints accept either a bib number, an internal participant ID (PID), or 
 await ev.Times.GetAsync(Identifier.Bib(101));
 
 // Address by internal participant ID (PID)
-await ev.Participants.GetFieldsAsync(Identifier.Pid(5432), new[] { "Firstname", "Lastname" });
+await ev.Participants.GetFieldsAsync(Identifier.Pid(5432), new[] { "FirstName", "LastName" });
 
 // Address by internal ID
 await ev.History.GetAsync(Identifier.Id(99));
@@ -302,7 +362,7 @@ adds such values often: four new event-site values in one month.
 | Type | Field | Values |
 |---|---|---|
 | `SplitDistanceUnit` | `Split.DistanceUnit` | `Meters` "m", `Kilometers` "km", `Miles` "miles" |
-| `WebsiteTabType`, `WebsiteShowInMenu`, `WebsiteElementType`, `WebsiteElementActive`, `WebsiteFieldDisplayMode`, `WebsiteChartType`, `WebsiteRankScope`, `WebsiteAdditionalFeatureType`, `WebsiteExternalContentSubType`, `WebsiteListsSubtype`, `WebsiteApplyContestColor` | the event site's `Type`, `ShowInMenu2`, `Active`, … | go-model's `website` constants |
+| `WebsiteTabType`, `WebsiteShowInMenu`, `WebsiteElementType`, `WebsiteElementActive`, `WebsiteFieldDisplayMode`, `WebsiteChartType`, `WebsiteChartXAxis`, `WebsiteRankScope`, `WebsiteAdditionalFeatureType`, `WebsiteExternalContentSubType`, `WebsiteListsSubtype`, `WebsiteApplyContestColor` | the event site's `Type`, `ShowInMenu2`, `Active`, … | go-model's `website` constants |
 
 `Split.SpeedOrPace` is text holding a number (`"4"`); it is typed as the `SplitSpeed` enum (`None` 0 …
 `MetresPerSecond` 6) and still written as text.
@@ -390,10 +450,10 @@ out an empty string and a numeric `0`; `AddAlways` sends the `0`:
 
 ```csharp
 var q = new QueryParams()
-    .Add("filter", "contest=1")
+    .Add("filter", "[Contest]=1")
     .AddAlways("limitFrom", 0)
     .Add("limitTo", 50)
-    .AddArray("fields", new[] { "Firstname", "Lastname", "Bib" });
+    .AddArray("fields", new[] { "FirstName", "LastName", "Bib" });
 
 byte[] raw = await ev.GetRawAsync("data/list?" + q.ToQueryString());
 ```
@@ -406,7 +466,7 @@ Any non-200 HTTP response throws an `ApiException` carrying the status code and 
 ```csharp
 try
 {
-    await ev.Participants.DeleteAsync(filter: "bib=999");
+    await ev.Participants.DeleteAsync(filter: "[Bib]=999");
 }
 catch (ApiException ex)
 {
@@ -458,9 +518,9 @@ Console.WriteLine($"Added: {result.Added}, Updated: {result.Updated}");
 
 ```csharp
 var rows = await ev.Data.ListAsync(
-    fields: new[] { "Bib", "Firstname", "Lastname", "Contest" },
-    filter: "status=0",
-    sort: new[] { "Lastname" },
+    fields: new[] { "Bib", "FirstName", "LastName", "Contest" },
+    filter: "[Status]=0",
+    sort: new[] { "LastName" },
     limitFrom: 0,
     limitTo: 100
 );
@@ -523,7 +583,7 @@ await ev.Settings.SaveAsync("EventName", "My Updated Race Name");
 
 ## Architecture Notes
 
-- **`ApiClient`** owns the `HttpClient` and session state. It is the root object and should be disposed when done.
+- **`ApiClient`** owns the `HttpClient` and the login state (token, session ID). It is the root object and should be disposed when done.
 - **`EventApiClient`** is a lightweight façade created via `client.ForEvent(id)`. It holds only an event ID string and a reference to `ApiClient` — no state of its own. Endpoint group objects (e.g. `ev.Participants`) are instantiated on each property access (no caching overhead, no shared state).
 - **Models** are C# `record` types with `init`-only properties, copied with `with`. `LoginOptions` is a
   plain settable class.
@@ -562,3 +622,8 @@ that should not be recorded in `Fixtures/skip.txt`.
 ## License
 
 This project is licensed under the [MIT License](https://opensource.org/licenses/MIT).
+
+---
+:exclamation: **Disclaimers** "RR" and "RaceResult" are trademarked by and belong to race result AG. I make no claims to these or any assets belonging to race result AG and use them purely for informational purposes only.
+
+THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, AND NONINFRINGEMENT.
