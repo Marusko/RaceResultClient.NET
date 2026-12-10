@@ -1,0 +1,38 @@
+[
+  {
+    "ID": 1,
+    "Name": "Contest 1",
+    "Male": 7,
+    "Female": 0,
+    "Adults": 7,
+    "Children": 0,
+    "MeanAge": 26,
+    "Finished": 1,
+    "Results": [
+      {
+        "ID": 0,
+        "Male": 1,
+        "Female": 0,
+        "isFormula": false
+      }
+    ]
+  },
+  {
+    "ID": 2,
+    "Name": "Contest 2",
+    "Male": 4,
+    "Female": 0,
+    "Adults": 4,
+    "Children": 0,
+    "MeanAge": 26,
+    "Finished": 0,
+    "Results": [
+      {
+        "ID": 0,
+        "Male": 0,
+        "Female": 0,
+        "isFormula": false
+      }
+    ]
+  }
+]

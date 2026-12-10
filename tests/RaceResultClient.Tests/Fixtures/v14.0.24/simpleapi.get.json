@@ -1,0 +1,74 @@
+[
+  {
+    "Disabled": false,
+    "Key": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "URL": "rawdata/addmanual",
+    "Label": "msky_manual"
+  },
+  {
+    "Disabled": false,
+    "Key": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "URL": "timingpoints/get",
+    "Label": "msky_points"
+  },
+  {
+    "Disabled": false,
+    "Key": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "URL": "simpleapi/get",
+    "Label": "api"
+  },
+  {
+    "Disabled": false,
+    "Key": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "URL": "rawdata/get",
+    "Label": "msky_search"
+  },
+  {
+    "Disabled": false,
+    "Key": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "URL": "rawdata/setinvalid",
+    "Label": "msky_invalid"
+  },
+  {
+    "Disabled": false,
+    "Key": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "URL": "data/list?&fields=Bib&listformat=JSON",
+    "Label": "bibs"
+  },
+  {
+    "Disabled": false,
+    "Key": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "URL": "settings/getsettings?names=EventName,EventType",
+    "Label": "main"
+  },
+  {
+    "Disabled": false,
+    "Key": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "URL": "data/count?filter=[Finished]=1",
+    "Label": "count"
+  },
+  {
+    "Disabled": false,
+    "Key": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "URL": "contests/get",
+    "Label": "contest"
+  },
+  {
+    "Disabled": false,
+    "Key": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "URL": "data/list?&fields=Bib,DisplayName,Start.ToD&sort=Start.ToD&listformat=JSON",
+    "Label": "starts"
+  },
+  {
+    "Disabled": false,
+    "Key": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "URL": "data/list?&listformat=JSON",
+    "Label": "msky_lists"
+  },
+  {
+    "Disabled": false,
+    "Key": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "URL": "times/add",
+    "Label": "msky_timesadd"
+  }
+]
