@@ -17,10 +17,84 @@ A strongly-typed, async .NET client library for the [RaceResult](https://www.rac
 
 ---
 
-## Using a release
+## Installation
 
-The library is not on NuGet. Each [GitHub release](https://github.com/Marusko/RaceResultClient.NET/releases)
-carries the built assembly and what is needed to check it:
+The library is not on NuGet: you add the built dll from a
+[GitHub release](https://github.com/Marusko/RaceResultClient.NET/releases) to your project. Your project
+must target .NET 10 or later. The steps below use PowerShell, run in the folder of your `.csproj`.
+
+**1. Download the dll into a `libs` folder beside your `.csproj`**
+
+```powershell
+$version = "v1.0.0"
+New-Item -ItemType Directory -Force libs | Out-Null
+foreach ($file in "RaceResultClient.dll", "RaceResultClient.xml", "RaceResultClient.dll.sha256") {
+    Invoke-WebRequest "https://github.com/Marusko/RaceResultClient.NET/releases/download/$version/$file" -OutFile "libs/$file"
+}
+```
+
+With the GitHub CLI, the same in one line:
+`gh release download v1.0.0 -R Marusko/RaceResultClient.NET -D libs -p "RaceResultClient.dll*" -p RaceResultClient.xml`
+
+**2. Check the download**
+
+```powershell
+$actual = (Get-FileHash libs/RaceResultClient.dll -Algorithm SHA256).Hash.ToLower()
+$expected = (Get-Content libs/RaceResultClient.dll.sha256).Trim()
+if ($actual -eq $expected) { "OK: $actual" } else { "MISMATCH: do not use this dll" }
+```
+
+The hash should also be the "dll SHA-256" shown in the release's notes.
+
+**3. Reference the dll in your `.csproj`**
+
+```xml
+<ItemGroup>
+  <Reference Include="RaceResultClient">
+    <HintPath>libs/RaceResultClient.dll</HintPath>
+  </Reference>
+</ItemGroup>
+```
+
+The path is relative to the `.csproj`. If `libs` sits elsewhere (say at the repository root, with
+the project in `src/MyApp/`), write that path instead: `../../libs/RaceResultClient.dll`.
+`RaceResultClient.xml` beside the dll gives you the doc comments in IntelliSense.
+
+**4. Optional: make the build refuse any other dll**
+
+Add this to the same `.csproj` (same paths as in step 3). The build then fails if
+`libs/RaceResultClient.dll` is ever swapped or damaged:
+
+```xml
+<Target Name="CheckRaceResultClient" BeforeTargets="ResolveAssemblyReferences">
+  <GetFileHash Files="libs/RaceResultClient.dll" Algorithm="SHA256" HashEncoding="hex">
+    <Output TaskParameter="Hash" PropertyName="RaceResultClientHash" />
+  </GetFileHash>
+  <ReadLinesFromFile File="libs/RaceResultClient.dll.sha256">
+    <Output TaskParameter="Lines" PropertyName="RaceResultClientRecorded" />
+  </ReadLinesFromFile>
+  <Error Condition="'$(RaceResultClientHash.ToLowerInvariant())' != '$(RaceResultClientRecorded.Trim().ToLowerInvariant())'"
+         Text="libs/RaceResultClient.dll is not the one recorded in libs/RaceResultClient.dll.sha256." />
+</Target>
+```
+
+**5. Build and use it**
+
+```powershell
+dotnet build
+```
+
+```csharp
+using RaceResultClient;
+
+using var client = new ApiClient("192.168.1.20", useHttps: false);
+Console.WriteLine(await client.General.GetAppVersionAsync());
+```
+
+Commit the three files in `libs` with your project. To move to a newer release, repeat steps 1 and 2
+with its version.
+
+### What a release contains
 
 | File | What it is |
 |---|---|
@@ -31,31 +105,9 @@ carries the built assembly and what is needed to check it:
 | `RaceResultClient.md` | Where the dll comes from: tag, commit, SDK, hash |
 | `SHA256SUMS` | SHA-256 of every file above (`sha256sum -c SHA256SUMS`) |
 
-Put the dll, the xml and the `.sha256` in a folder of your repository (say `libs/`), reference the dll,
-and let the build refuse any other dll than the recorded one:
-
-```xml
-<ItemGroup>
-  <Reference Include="RaceResultClient">
-    <HintPath>$(MSBuildThisFileDirectory)libs/RaceResultClient.dll</HintPath>
-  </Reference>
-</ItemGroup>
-<Target Name="CheckRaceResultClient" BeforeTargets="ResolveAssemblyReferences">
-  <GetFileHash Files="$(MSBuildThisFileDirectory)libs/RaceResultClient.dll" Algorithm="SHA256" HashEncoding="hex">
-    <Output TaskParameter="Hash" PropertyName="RaceResultClientHash" />
-  </GetFileHash>
-  <ReadLinesFromFile File="$(MSBuildThisFileDirectory)libs/RaceResultClient.dll.sha256">
-    <Output TaskParameter="Lines" PropertyName="RaceResultClientRecorded" />
-  </ReadLinesFromFile>
-  <Error Condition="'$(RaceResultClientHash.ToLowerInvariant())' != '$(RaceResultClientRecorded.Trim().ToLowerInvariant())'"
-         Text="libs/RaceResultClient.dll is not the one recorded in libs/RaceResultClient.dll.sha256." />
-</Target>
-```
-
-To check a download by hand (PowerShell): `(Get-FileHash RaceResultClient.dll -Algorithm SHA256).Hash.ToLower()`
-must equal the content of `RaceResultClient.dll.sha256`. The release is built from the tagged commit
-with `dotnet build -c Release -p:ContinuousIntegrationBuild=true`; building that commit yourself gives
-the same code, though a different SDK may write different bytes.
+A release is built from its tagged commit with
+`dotnet build RaceResultClient.csproj -c Release -p:ContinuousIntegrationBuild=true`. Building that
+commit yourself gives the same code, though a different SDK may write different bytes.
 
 ---
 
