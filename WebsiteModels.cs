@@ -701,6 +701,31 @@ public record WebsiteElementChartConfig
     /// <summary>Left out when <see cref="WebsiteRankScope.Overall"/> (empty), as in go-model.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public WebsiteRankScope RankScope { get; init; }
+    /// <summary>Left out when <see cref="WebsiteChartXAxis.Distance"/> (empty), as in go-model.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public WebsiteChartXAxis XAxis { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool MarkTransitions { get; init; }
+}
+
+/// <summary><see cref="WebsiteElementChartConfig.XAxis"/>'s values.</summary>
+[JsonConverter(typeof(StringValueConverter<WebsiteChartXAxis>))]
+public readonly struct WebsiteChartXAxis(string value) : IStringValue<WebsiteChartXAxis>, IEquatable<WebsiteChartXAxis>
+{
+    public static readonly WebsiteChartXAxis Distance = new("");
+    public static readonly WebsiteChartXAxis Equidistant = new("equidistant");
+    public static readonly WebsiteChartXAxis Time = new("time");
+
+    private readonly string? _value = value;
+    public string Value => _value ?? "";
+    public static WebsiteChartXAxis From(string value) => new(value);
+    public static implicit operator WebsiteChartXAxis(string value) => new(value);
+    public bool Equals(WebsiteChartXAxis other) => Value == other.Value;
+    public override bool Equals(object? obj) => obj is WebsiteChartXAxis o && Equals(o);
+    public override int GetHashCode() => Value.GetHashCode();
+    public static bool operator ==(WebsiteChartXAxis a, WebsiteChartXAxis b) => a.Equals(b);
+    public static bool operator !=(WebsiteChartXAxis a, WebsiteChartXAxis b) => !a.Equals(b);
+    public override string ToString() => Value;
 }
 
 /// <summary><see cref="WebsiteElementChartConfig.ChartType"/>'s values.</summary>

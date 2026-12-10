@@ -189,6 +189,7 @@ public record Certificate
     public CertificatePageFormat PageFormat { get; init; }
     public int PageHeight { get; init; }
     public int PageWidth { get; init; }
+    public bool PageTransparent { get; init; }
     public int SheetHeight { get; init; }
     public int SheetWidth { get; init; }
     public int MarginTop { get; init; }
@@ -635,6 +636,8 @@ public record Kiosk
     public KioskAcceptedTransponders AcceptedTransponders { get; init; }
     public bool IgnoreBibRanges { get; init; }
     public bool AutoFinish { get; init; }
+    public int IdleTimeout { get; init; }
+    public bool Fullscreen { get; init; }
     [JsonPropertyName("CSS")]
     public string Css { get; init; } = "";
     public string Title { get; init; } = "";

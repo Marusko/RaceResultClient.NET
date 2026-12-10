@@ -769,6 +769,15 @@ public record Setting
 public record UserRight([property: JsonPropertyName("UserID")] int UserId, string UserName, string UserPic,
     Dictionary<string, string[]> Rights)
 {
+    /// <summary>Whether the user may reach the event only when signed in with two-factor authentication.</summary>
+    [JsonPropertyName("Only2FA")]
+    public bool Only2Fa { get; init; }
+    /// <summary>Whether the user may reach the event with an API key.</summary>
+    [JsonPropertyName("AllowAPIKey")]
+    public bool AllowApiKey { get; init; }
+    /// <summary>When the rights end; Go's zero time (<c>0001-01-01</c>) when they do not.</summary>
+    public DateTime Expires { get; init; }
+
     /// <summary>
     /// Whether this user holds <paramref name="right"/>, written as <c>group</c> or <c>group.detail</c>
     /// (go-model's <c>UserRights.Has</c>). <c>"*"</c> as a group or a detail grants everything under it.
@@ -804,17 +813,32 @@ public sealed class LoginOptions
     public string? RrUserToken { get; set; }
 }
 
-/// <summary>OAuth2 token returned by <c>public/tokenfromsession</c>.</summary>
+/// <summary>
+/// An OAuth2 token, as <c>token/get</c>, <c>token/refresh</c> and <c>public/tokenfromsession</c> return it
+/// (go-webapi's <c>Token</c>).
+/// </summary>
 public record OAuthToken
 {
     [JsonPropertyName("access_token")]
     public string AccessToken { get; init; } = "";
+    /// <summary>The Authorization scheme; empty means <c>Bearer</c>.</summary>
     [JsonPropertyName("token_type")]
     public string TokenType { get; init; } = "";
     [JsonPropertyName("refresh_token")]
     public string RefreshToken { get; init; } = "";
+    /// <summary>When the access token expires; none (or Go's zero time) means it does not.</summary>
     [JsonPropertyName("expiry")]
     public DateTime? Expiry { get; init; }
+
+    /// <summary>
+    /// Whether the token has expired at <paramref name="utcNow"/>, counting it expired
+    /// <see cref="ApiClient.TokenExpiryDelta"/> early against clock differences (go-webapi's <c>expired</c>).
+    /// </summary>
+    public bool IsExpired(DateTime utcNow)
+        => Expiry is { Year: > 1 } expiry && expiry.ToUniversalTime() - ApiClient.TokenExpiryDelta < utcNow;
+
+    /// <summary>Whether the token has an access token and has not expired (go-webapi's <c>Valid</c>).</summary>
+    public bool IsValid() => !string.IsNullOrEmpty(AccessToken) && !IsExpired(DateTime.UtcNow);
 }
 
 // ── Event list ────────────────────────────────────────────────────────────────

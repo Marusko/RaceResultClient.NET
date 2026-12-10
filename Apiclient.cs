@@ -56,18 +56,72 @@ public sealed class ApiClient : IDisposable
         set => _http.Timeout = value;
     }
 
-    // ── Session ──────────────────────────────────────────────────────────────
+    // ── Authentication ───────────────────────────────────────────────────────
 
-    internal void SetSession(string sessionId) => _sessionId = sessionId;
+    /// <summary>How much earlier than its expiry a token counts as expired (go-webapi's <c>expiryDelta</c>).</summary>
+    internal static readonly TimeSpan TokenExpiryDelta = TimeSpan.FromSeconds(10);
+
+    private OAuthToken? _token;
+    private readonly SemaphoreSlim _tokenLock = new(1, 1);
 
     /// <summary>
-    /// The session ID sent as the bearer token. Assign one to resume a session obtained elsewhere,
-    /// instead of logging in (go-webapi's <c>SetSessionID</c>).
+    /// The token every request is authorized with, once <see cref="PublicEndpoints.LoginAsync"/> got one
+    /// from <c>token/get</c>; refreshed with <c>token/refresh</c> when it expires. Assign one to resume a
+    /// token obtained elsewhere (stored from an earlier login, say); <c>null</c> forgets it.
+    /// </summary>
+    public OAuthToken? Token
+    {
+        get => _token;
+        set => _token = value;
+    }
+
+    /// <summary>Whether a token is held (go-webapi's <c>HasToken</c>).</summary>
+    public bool HasToken => _token is not null;
+
+    /// <summary>
+    /// The session ID sent as the bearer token while no <see cref="Token"/> is held. A RACE RESULT server
+    /// at the venue needs no login and takes the default, <c>"0"</c>. Assign one to use a session of the
+    /// older <c>public/login</c>, which RaceResult retires online at the end of 2026.
     /// </summary>
     public string SessionId
     {
         get => _sessionId;
         set => _sessionId = string.IsNullOrEmpty(value) ? "0" : value;
+    }
+
+    /// <summary>
+    /// The current token, refreshed first if it has expired (go-webapi's <c>GetToken</c>).
+    /// Throws <see cref="InvalidOperationException"/> when no token is held.
+    /// </summary>
+    internal async Task<OAuthToken> GetTokenAsync(CancellationToken ct)
+    {
+        await _tokenLock.WaitAsync(ct);
+        try
+        {
+            var token = _token ?? throw new InvalidOperationException("Not logged in: no token is held.");
+            if (!token.IsExpired(DateTime.UtcNow))
+                return token;
+
+            // The refresh token is the credential here: the request goes without an Authorization header.
+            var form = new FormUrlEncodedContent([new("refresh_token", token.RefreshToken)]);
+            using var request = new HttpRequestMessage(HttpMethod.Post, BuildUrl(null, "token/refresh", null)) { Content = form };
+            var bytes = await SendAsync(request, authorize: false, ct);
+            return _token = Deserialize<OAuthToken>(bytes);
+        }
+        finally
+        {
+            _tokenLock.Release();
+        }
+    }
+
+    private async Task<AuthenticationHeaderValue> AuthorizationAsync(CancellationToken ct)
+    {
+        if (_token is null)
+            return new AuthenticationHeaderValue("Bearer", _sessionId);
+
+        var token = await GetTokenAsync(ct);
+        var type = string.IsNullOrEmpty(token.TokenType) ? "Bearer" : token.TokenType;
+        return new AuthenticationHeaderValue(type, token.AccessToken);
     }
 
     // ── Endpoint group factories ─────────────────────────────────────────────
@@ -125,9 +179,13 @@ public sealed class ApiClient : IDisposable
 
     // ── Internals ─────────────────────────────────────────────────────────────
 
-    private async Task<byte[]> SendAsync(HttpRequestMessage request, CancellationToken ct)
+    private Task<byte[]> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        => SendAsync(request, authorize: true, ct);
+
+    private async Task<byte[]> SendAsync(HttpRequestMessage request, bool authorize, CancellationToken ct)
     {
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _sessionId);
+        if (authorize)
+            request.Headers.Authorization = await AuthorizationAsync(ct);
 
         using var response = await _http.SendAsync(request, ct);
         var bytes = await response.Content.ReadAsByteArrayAsync(ct);
@@ -195,5 +253,9 @@ public sealed class ApiClient : IDisposable
         throw new JsonException($"Deserialization returned null for type {typeof(T).Name}");
     }
 
-    public void Dispose() => _http.Dispose();
+    public void Dispose()
+    {
+        _http.Dispose();
+        _tokenLock.Dispose();
+    }
 }

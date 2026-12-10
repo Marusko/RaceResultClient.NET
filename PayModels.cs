@@ -70,6 +70,7 @@ public record InvoiceSourceItem
     public decimal Multiplication { get; init; }
     public decimal Amount { get; init; }
     public decimal TaxRate { get; init; }
+    public bool IsProcessingFee { get; init; }
     public bool Credit { get; init; }
 }
 

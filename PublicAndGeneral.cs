@@ -9,19 +9,43 @@ namespace RaceResultClient;
 /// </summary>
 public sealed class PublicEndpoints(ApiClient client)
 {
-    /// <summary>Authenticates using credentials, API key, or RR user token.</summary>
-    public async Task LoginAsync(LoginOptions options, CancellationToken ct = default)
+    /// <summary>
+    /// Logs in with credentials, an API key or an RR user token: gets a token from <c>token/get</c>
+    /// (RaceResult's authentication since November 2026) that every following request is authorized with,
+    /// refreshed when it expires. The token is returned, and kept in <see cref="ApiClient.Token"/>.
+    /// </summary>
+    public async Task<OAuthToken> LoginAsync(LoginOptions options, CancellationToken ct = default)
     {
+        client.Token = null; // a token held from before is neither sent nor refreshed for the login
         var form = new FormUrlEncodedContent(BuildLoginForm(options));
-        var bytes = await client.PostBytesAsync(null, "public/login",
+        var token = await client.PostAsync<OAuthToken>(null, "token/get",
             query: null, body: form,
             contentType: "application/x-www-form-urlencoded", ct);
-        client.SetSession(System.Text.Encoding.UTF8.GetString(bytes));
+        client.Token = token;
+        return token;
     }
 
-    /// <summary>Terminates the current session.</summary>
-    public Task LogoutAsync(CancellationToken ct = default)
-        => client.GetVoidAsync(null, "public/logout", ct: ct);
+    /// <summary>
+    /// The current token, refreshed with <c>token/refresh</c> first if it has expired (go-webapi's
+    /// <c>GetToken</c>). Throws <see cref="InvalidOperationException"/> when not logged in.
+    /// </summary>
+    public Task<OAuthToken> GetTokenAsync(CancellationToken ct = default) => client.GetTokenAsync(ct);
+
+    /// <summary>Whether a token is held (go-webapi's <c>HasToken</c>).</summary>
+    public bool HasToken => client.HasToken;
+
+    /// <summary>
+    /// Forgets the token. A token has no session on the server to end (go-webapi dropped its <c>Logout</c>);
+    /// only a session of the older <c>public/login</c> set in <see cref="ApiClient.SessionId"/> is ended
+    /// with <c>public/logout</c>, as RaceResult's own JS client does.
+    /// </summary>
+    public async Task LogoutAsync(CancellationToken ct = default)
+    {
+        client.Token = null;
+        if (client.SessionId == "0") return;
+        await client.GetVoidAsync(null, "public/logout", ct: ct);
+        client.SessionId = "0";
+    }
 
     /// <summary>Returns a paged list of events for a given year and optional name filter.</summary>
     public Task<EventListItem[]> GetEventListAsync(int year, int limit = 20, string filter = "",
@@ -96,7 +120,7 @@ public sealed class PublicEndpoints(ApiClient client)
     public Task<int> GetUserIdAsync(CancellationToken ct = default)
         => client.GetAsync<int>(null, "public/userid", ct: ct);
 
-    /// <summary>Exchanges the current session for an OAuth2 token.</summary>
+    /// <summary>Exchanges a session of the older <c>public/login</c> (<see cref="ApiClient.SessionId"/>) for a token.</summary>
     public Task<OAuthToken> TokenFromSessionAsync(CancellationToken ct = default)
         => client.GetAsync<OAuthToken>(null, "public/tokenfromsession", ct: ct);
 
