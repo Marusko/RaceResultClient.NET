@@ -286,3 +286,77 @@ public sealed class NumberTextEnumConverter<T> : JsonConverter<T> where T : stru
         writer.WriteStringValue(n == 0 ? "" : n.ToString(CultureInfo.InvariantCulture));
     }
 }
+
+// ── values an event list sends as stored ──────────────────────────────────────
+
+/// <summary>
+/// Reads a flag, number or text the event list adds from an event's settings. The servers do not agree on
+/// the JSON type (a flag is <c>true</c>, <c>1</c>, <c>"1"</c> or <c>""</c>), and one such value must not
+/// make the whole list unreadable.
+/// </summary>
+internal static class LooseValue
+{
+    /// <summary>The value as text; null for null and for an object or array, which are skipped.</summary>
+    public static string? ReadText(ref Utf8JsonReader reader)
+    {
+        switch (reader.TokenType)
+        {
+            case JsonTokenType.String: return reader.GetString()?.Trim();
+            case JsonTokenType.True: return "1";
+            case JsonTokenType.False: return "0";
+            case JsonTokenType.Number:
+                return reader.TryGetDecimal(out var n) ? n.ToString(CultureInfo.InvariantCulture) : null;
+            default:
+                reader.Skip();
+                return null;
+        }
+    }
+
+    /// <summary>The value as a whole number; 0 when it is not one.</summary>
+    public static int ReadInt(ref Utf8JsonReader reader)
+        => decimal.TryParse(ReadText(ref reader), NumberStyles.Float, CultureInfo.InvariantCulture, out var n)
+           && n is >= int.MinValue and <= int.MaxValue
+            ? (int)n
+            : 0;
+}
+
+/// <summary>A flag sent as a boolean, a number or text; null, 0, <c>""</c>, <c>"false"</c> and <c>"no"</c> are false, anything else is true.</summary>
+internal sealed class LooseBoolConverter : JsonConverter<bool>
+{
+    public override bool HandleNull => true;
+
+    public override bool Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        var s = LooseValue.ReadText(ref reader);
+        if (string.IsNullOrEmpty(s)) return false;
+        if (decimal.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out var n)) return n != 0;
+        return !s.Equals("false", StringComparison.OrdinalIgnoreCase) && !s.Equals("no", StringComparison.OrdinalIgnoreCase);
+    }
+
+    public override void Write(Utf8JsonWriter writer, bool value, JsonSerializerOptions options)
+        => writer.WriteBooleanValue(value);
+}
+
+/// <summary>A whole number sent as a number or as text; 0 when it is neither.</summary>
+internal sealed class LooseIntConverter : JsonConverter<int>
+{
+    public override bool HandleNull => true;
+
+    public override int Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+        => LooseValue.ReadInt(ref reader);
+
+    public override void Write(Utf8JsonWriter writer, int value, JsonSerializerOptions options)
+        => writer.WriteNumberValue(value);
+}
+
+/// <summary>An enum whose number is sent as a number or as text; written as a number.</summary>
+internal sealed class LooseEnumConverter<T> : JsonConverter<T> where T : struct, Enum
+{
+    public override bool HandleNull => true;
+
+    public override T Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+        => (T)Enum.ToObject(typeof(T), LooseValue.ReadInt(ref reader));
+
+    public override void Write(Utf8JsonWriter writer, T value, JsonSerializerOptions options)
+        => writer.WriteNumberValue(Convert.ToInt64(value, CultureInfo.InvariantCulture));
+}

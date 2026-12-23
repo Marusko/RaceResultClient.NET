@@ -5,7 +5,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
 
-    <Version>1.0.0</Version>
+    <Version>1.1.0</Version>
     <Authors>Matúš Suský</Authors>
     <Product>RaceResultClient.NET</Product>
     <Description>Unofficial .NET port of RACE RESULT's go-webapi and go-model; not made or supported by race result AG.</Description>

@@ -625,6 +625,47 @@ public enum KioskAcceptedTransponders
     OnlyInChipFile = 1
 }
 
+/// <summary>The known values of <see cref="KioskStep.Type"/>.</summary>
+public static class KioskStepType
+{
+    public const string Search = "search";
+    public const string Edit = "edit";
+    public const string CertificateSet = "certificateset";
+}
+
+/// <summary><see cref="KioskCertificateSet.Mode"/>: whether the certificate is shown, printed or both.</summary>
+[JsonConverter(typeof(StringValueConverter<KioskCertificateMode>))]
+public readonly struct KioskCertificateMode(string value) : IStringValue<KioskCertificateMode>, IEquatable<KioskCertificateMode>
+{
+    public static readonly KioskCertificateMode ShowOnly = new("");
+    public static readonly KioskCertificateMode ShowPrint = new("showprint");
+    public static readonly KioskCertificateMode PrintOnly = new("print");
+
+    private readonly string? _value = value;
+    public string Value => _value ?? "";
+    public static KioskCertificateMode From(string value) => new(value);
+    public static implicit operator KioskCertificateMode(string value) => new(value);
+    public bool Equals(KioskCertificateMode other) => Value == other.Value;
+    public override bool Equals(object? obj) => obj is KioskCertificateMode o && Equals(o);
+    public override int GetHashCode() => Value.GetHashCode();
+    public static bool operator ==(KioskCertificateMode a, KioskCertificateMode b) => a.Equals(b);
+    public static bool operator !=(KioskCertificateMode a, KioskCertificateMode b) => !a.Equals(b);
+    public override string ToString() => Value;
+}
+
+/// <summary>The special values of <see cref="KioskCertificateSet.Printer"/>; any other is a printer's name.</summary>
+public static class KioskPrinter
+{
+    public const string Default = "";
+    public const string Select = "<Select>";
+}
+
+/// <summary>The print flags of <see cref="KioskAfterSave.Flags"/> and <see cref="KioskCertificateSet.Flags"/>.</summary>
+public static class KioskPrintFlag
+{
+    public const string NoAutoRotate = "NoAutoRotate";
+}
+
 public record Kiosk
 {
     public string Name { get; init; } = "";
@@ -638,6 +679,7 @@ public record Kiosk
     public bool AutoFinish { get; init; }
     public int IdleTimeout { get; init; }
     public bool Fullscreen { get; init; }
+    public bool SearchScanDevice { get; init; }
     [JsonPropertyName("CSS")]
     public string Css { get; init; } = "";
     public string Title { get; init; } = "";
@@ -647,15 +689,37 @@ public record Kiosk
 
 public record KioskStep
 {
+    /// <summary>What the step does (<see cref="KioskStepType"/>).</summary>
     public string Type { get; init; } = "";
     public string Label { get; init; } = "";
     public string Title { get; init; } = "";
     public string Text { get; init; } = "";
     public string OnlyShowIf { get; init; } = "";
+    /// <summary>Of a search step.</summary>
     public KioskSearchField[]? SearchFields { get; init; }
     public KioskDisplayField[]? DisplayFields { get; init; }
+    /// <summary>Of an edit step.</summary>
     public KioskEditField[]? EditFields { get; init; }
+    /// <summary>Of a certificate set step.</summary>
+    public KioskCertificateSet[]? CertificateSets { get; init; }
+    /// <summary>Of a certificate set step: the expression for the message when there is no certificate. Null is not sent.</summary>
+    public string? NoCertificateText { get; init; }
+    /// <summary>Of a search step: <c>Filter</c>, <c>Placeholder</c>, <c>AutoSel1</c>.</summary>
     public Dictionary<string, JsonElement>? Settings { get; init; }
+}
+
+/// <summary>A certificate set a kiosk's certificate step offers (go-model's <c>kiosk.CertificateSet</c>).</summary>
+public record KioskCertificateSet
+{
+    public string Name { get; init; } = "";
+    public bool Inactive { get; init; }
+    /// <summary>The contest it is for; 0 is all contests.</summary>
+    public int Contest { get; init; }
+    public KioskCertificateMode Mode { get; init; }
+    /// <summary>A printer's name, or one of <see cref="KioskPrinter"/>.</summary>
+    public string Printer { get; init; } = "";
+    /// <summary>See <see cref="KioskPrintFlag"/>.</summary>
+    public string[]? Flags { get; init; }
 }
 
 public record KioskAfterSave

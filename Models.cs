@@ -769,6 +769,9 @@ public record Setting
 public record UserRight([property: JsonPropertyName("UserID")] int UserId, string UserName, string UserPic,
     Dictionary<string, string[]> Rights)
 {
+    /// <summary>The event the rights are for; 0 from a server that does not send it.</summary>
+    [JsonPropertyName("EventID")]
+    public int EventId { get; init; }
     /// <summary>Whether the user may reach the event only when signed in with two-factor authentication.</summary>
     [JsonPropertyName("Only2FA")]
     public bool Only2Fa { get; init; }
@@ -843,28 +846,61 @@ public record OAuthToken
 
 // ── Event list ────────────────────────────────────────────────────────────────
 
+/// <summary>
+/// An event of <c>public/eventlist</c>. What the list adds from the event's settings (<c>RegActive</c>,
+/// <c>EventType</c>, …) comes as whatever the server has stored — RaceResult's online server sends
+/// <c>RegActive</c> as empty text since December 2026, a boolean before — so the numbers and flags here
+/// are read from either, and a value the server leaves out or sends empty is the default.
+/// </summary>
 public record EventListItem
 {
     [JsonPropertyName("ID")]
     public string Id { get; init; } = "";
     [JsonPropertyName("UserID")]
+    [JsonConverter(typeof(LooseIntConverter))]
     public int UserId { get; init; }
     public string UserName { get; init; } = "";
+    /// <summary>The event file on the server (<c>.ses</c>).</summary>
+    public string FileName { get; init; } = "";
+    public string FilePath { get; init; } = "";
+    [JsonConverter(typeof(LooseBoolConverter))]
     public bool CheckedOut { get; init; }
+    [JsonConverter(typeof(LooseIntConverter))]
     public int Participants { get; init; }
     public string EventName { get; init; } = "";
     public RaceResultDateTime EventDate { get; init; }
     public RaceResultDateTime EventDate2 { get; init; }
+    [JsonConverter(typeof(LooseEnumConverter<EventType>))]
     public EventType EventType { get; init; }
     public string EventLocation { get; init; } = "";
+    [JsonConverter(typeof(LooseIntConverter))]
     public int EventCountry { get; init; }
+    /// <summary>
+    /// Whether the registration is active. Do not rely on it online: since December 2026
+    /// events.raceresult.com sends <c>""</c> for every event, which reads as false. An event's own
+    /// registrations tell (<see cref="Registration.Enabled"/>, <see cref="Registration.EnabledFrom"/>,
+    /// <see cref="Registration.EnabledTo"/>).
+    /// </summary>
+    [JsonConverter(typeof(LooseBoolConverter))]
     public bool RegActive { get; init; }
+    [JsonConverter(typeof(LooseBoolConverter))]
     public bool TestMode { get; init; }
+    [JsonConverter(typeof(LooseIntConverter))]
     public int NotActivated { get; init; }
     public string EventLogo { get; init; } = "";
+    /// <summary>
+    /// The counter of changes to the event's settings, where the answer has it (this library's list
+    /// methods do not ask for it); otherwise 0.
+    /// </summary>
+    [JsonPropertyName("ModJobIDSettings")]
+    [JsonConverter(typeof(LooseIntConverter))]
+    public int ModJobIdSettings { get; init; }
 }
 
-/// <summary>An event on a RACE RESULT server at the venue (<c>local/eventlist</c>).</summary>
+/// <summary>
+/// An event on a RACE RESULT server at the venue (<c>local/eventlist</c>). Numbers and flags are read as
+/// loosely as those of <see cref="EventListItem"/>.
+/// </summary>
 public record LocalEventListItem
 {
     [JsonPropertyName("ID")]
@@ -873,9 +909,13 @@ public record LocalEventListItem
     public string FileName { get; init; } = "";
     public string EventName { get; init; } = "";
     public RaceResultDateTime EventDate { get; init; }
+    [JsonConverter(typeof(LooseEnumConverter<EventType>))]
     public EventType EventType { get; init; }
+    [JsonConverter(typeof(LooseBoolConverter))]
     public bool CheckedOut { get; init; }
+    [JsonConverter(typeof(LooseIntConverter))]
     public int Participants { get; init; }
+    [JsonConverter(typeof(LooseIntConverter))]
     public int NotActivated { get; init; }
     public string EventLogo { get; init; } = "";
 }
@@ -910,7 +950,7 @@ public record Voucher
 public enum WebHookType
 {
     ParticipantNew = 0, ParticipantUpdated = 1, RawDataNew = 2,
-    ModJobId = 3, ModJobIdSettings = 4
+    ModJobId = 3, ModJobIdSettings = 4, ParticipantDeleted = 5
 }
 
 public record WebHook

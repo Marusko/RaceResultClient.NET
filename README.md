@@ -26,7 +26,7 @@ must target .NET 10 or later. The steps below use PowerShell, run in the folder 
 **1. Download the dll into a `libs` folder beside your `.csproj`**
 
 ```powershell
-$version = "v1.0.0"
+$version = "v1.1.0"
 New-Item -ItemType Directory -Force libs | Out-Null
 foreach ($file in "RaceResultClient.dll", "RaceResultClient.xml", "RaceResultClient.dll.sha256") {
     Invoke-WebRequest "https://github.com/Marusko/RaceResultClient.NET/releases/download/$version/$file" -OutFile "libs/$file"
@@ -34,7 +34,7 @@ foreach ($file in "RaceResultClient.dll", "RaceResultClient.xml", "RaceResultCli
 ```
 
 With the GitHub CLI, the same in one line:
-`gh release download v1.0.0 -R Marusko/RaceResultClient.NET -D libs -p "RaceResultClient.dll*" -p RaceResultClient.xml`
+`gh release download v1.1.0 -R Marusko/RaceResultClient.NET -D libs -p "RaceResultClient.dll*" -p RaceResultClient.xml`
 
 **2. Check the download**
 
@@ -225,6 +225,12 @@ var localEvents = await local.Local.GetEventListAsync();
 var localEv = local.ForEvent(localEvents[0].Id);
 ```
 
+The servers do not agree on how an event list writes the values it adds from an event's settings: the
+online server sends `RegActive` as `""` since December 2026, where it was a boolean before. The flags
+and numbers of `EventListItem` and `LocalEventListItem` are read from a boolean, a number or text;
+missing, `null` or `""` is `false` / `0`. So `RegActive` is always `false` online now: to know whether an
+event's registration is open, read its registrations (`Registration.Enabled`, `EnabledFrom`, `EnabledTo`).
+
 ### 4. Call endpoints
 
 All endpoint groups are accessed as properties on `EventApiClient`:
@@ -388,7 +394,7 @@ and the option lists of RaceResult's own pages, a value with its label):
 | `ParticipantStatus` | `Participant.Status` | `Regular` 0, `OutOfCompetition` 1, `Disqualified` 2, `DidNotFinish` 3, `DidNotStart` 4, `NotPresent` 5 |
 | `CustomFieldType` | `CustomField.FieldType` | `Text` 0 … `Transponder` 10, `Time` 11 |
 | `VoucherType` | `Voucher.Type` | `Amount` 0, `Percent` 1, `FirstReg` 2, `PrevReg` 3 |
-| `WebHookType` | `WebHook.Type` | `ParticipantNew` 0 … `ModJobIdSettings` 4 |
+| `WebHookType` | `WebHook.Type` | `ParticipantNew` 0 … `ParticipantDeleted` 5 |
 | `TriggerType` | `TriggerSettings.TriggerType` | `NewTime` 0 … `NewRawDataV2` 10 |
 | `StatisticAggregation` | `Statistics.Aggregation`, `Statistics.ComputeAsync`, `Data.TransformationAsync` | `Count` 1, `Minimum` 2, `Maximum` 3, `Mean` 4, `Sum` 5 |
 | `CertificateAlignment` / `CertificateVAlignment` | `CertificateElement.Alignment` / `.VAlignment` | `Left` 1, `Center` 2, `Right` 3 / `Top` 0, `Middle` 1, `Bottom` 2 |
@@ -414,6 +420,7 @@ adds such values often: four new event-site values in one month.
 | Type | Field | Values |
 |---|---|---|
 | `SplitDistanceUnit` | `Split.DistanceUnit` | `Meters` "m", `Kilometers` "km", `Miles` "miles" |
+| `KioskCertificateMode` | `KioskCertificateSet.Mode` | `ShowOnly` "", `ShowPrint` "showprint", `PrintOnly` "print" |
 | `WebsiteTabType`, `WebsiteShowInMenu`, `WebsiteElementType`, `WebsiteElementActive`, `WebsiteFieldDisplayMode`, `WebsiteChartType`, `WebsiteChartXAxis`, `WebsiteRankScope`, `WebsiteAdditionalFeatureType`, `WebsiteExternalContentSubType`, `WebsiteListsSubtype`, `WebsiteApplyContestColor` | the event site's `Type`, `ShowInMenu2`, `Active`, … | go-model's `website` constants |
 
 `Split.SpeedOrPace` is text holding a number (`"4"`); it is typed as the `SplitSpeed` enum (`None` 0 …
